@@ -1,0 +1,9 @@
+cost_center_key,cost_center_id,cost_center_name,department,budget_annual,cost_type
+1,CC001,Sales Operations,Sales,1200000,Variable
+2,CC002,Marketing Campaigns,Marketing,800000,Variable
+3,CC003,IT Infrastructure,IT,1500000,Fixed
+4,CC004,HR & Recruitment,HR,600000,Fixed
+5,CC005,Finance & Audit,Finance,500000,Fixed
+6,CC006,Customer Support,Operations,900000,Semi-Variable
+7,CC007,Logistics & Shipping,Operations,1100000,Variable
+8,CC008,R&D Innovation,Engineering,2000000,Fixed

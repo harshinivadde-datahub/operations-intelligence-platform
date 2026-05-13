@@ -1,0 +1,108 @@
+-- =============================================================
+-- kpi_views.sql
+-- Reusable KPI View Definitions for Tableau & Reporting
+-- =============================================================
+
+USE ops_intelligence;
+
+-- --------------------------------------------------------
+-- VIEW 1: Revenue & Margin by Month, Region, Category
+-- (Primary Tableau data source)
+-- --------------------------------------------------------
+CREATE OR REPLACE VIEW vw_revenue_kpis AS
+SELECT
+    d.full_date,
+    d.year,
+    d.quarter,
+    d.month_name,
+    d.month_number,
+    r.region_name,
+    r.territory,
+    p.category,
+    p.sub_category,
+    p.product_name,
+    f.channel,
+    f.units_sold,
+    f.unit_price,
+    f.revenue,
+    f.cogs,
+    f.gross_profit,
+    ROUND(f.gross_profit / NULLIF(f.revenue, 0) * 100, 2) AS gross_margin_pct,
+    f.discount_pct
+FROM fact_transactions f
+JOIN dim_date    d  ON f.date_key    = d.date_key
+JOIN dim_product p  ON f.product_key = p.product_key
+JOIN dim_region  r  ON f.region_key  = r.region_key;
+
+
+-- --------------------------------------------------------
+-- VIEW 2: Cost Variance Summary
+-- (Used in cost & budget Tableau sheet)
+-- --------------------------------------------------------
+CREATE OR REPLACE VIEW vw_cost_variance AS
+SELECT
+    d.year,
+    d.month_name,
+    d.month_number,
+    d.quarter,
+    cc.department,
+    cc.cost_center_name,
+    cc.cost_type,
+    cc.budget_annual / 12                   AS monthly_budget_target,
+    SUM(f.budgeted_cost)                    AS budgeted_cost,
+    SUM(f.actual_cost)                      AS actual_cost,
+    SUM(f.actual_cost) - SUM(f.budgeted_cost) AS variance_amount,
+    ROUND(
+        (SUM(f.actual_cost) - SUM(f.budgeted_cost))
+        / NULLIF(SUM(f.budgeted_cost), 0) * 100, 2
+    )                                       AS variance_pct
+FROM fact_transactions f
+JOIN dim_date        d  ON f.date_key        = d.date_key
+JOIN dim_cost_center cc ON f.cost_center_key = cc.cost_center_key
+GROUP BY d.year, d.month_number, d.month_name, d.quarter,
+         cc.department, cc.cost_center_name, cc.cost_type, cc.budget_annual;
+
+
+-- --------------------------------------------------------
+-- VIEW 3: Product Scorecard
+-- (Used in product performance Tableau sheet)
+-- --------------------------------------------------------
+CREATE OR REPLACE VIEW vw_product_scorecard AS
+SELECT
+    p.product_id,
+    p.product_name,
+    p.category,
+    p.sub_category,
+    p.list_price,
+    SUM(f.units_sold)                       AS total_units,
+    ROUND(SUM(f.revenue), 2)               AS total_revenue,
+    ROUND(SUM(f.gross_profit), 2)          AS total_gross_profit,
+    ROUND(SUM(f.gross_profit) / NULLIF(SUM(f.revenue), 0) * 100, 2) AS gross_margin_pct,
+    ROUND(AVG(f.discount_pct), 2)          AS avg_discount_pct,
+    RANK() OVER (ORDER BY SUM(f.revenue) DESC) AS revenue_rank,
+    RANK() OVER (ORDER BY SUM(f.gross_profit) / NULLIF(SUM(f.revenue), 0) DESC) AS margin_rank
+FROM fact_transactions f
+JOIN dim_product p ON f.product_key = p.product_key
+GROUP BY p.product_id, p.product_name, p.category, p.sub_category, p.list_price;
+
+
+-- --------------------------------------------------------
+-- VIEW 4: Operational Efficiency Dashboard Feed
+-- --------------------------------------------------------
+CREATE OR REPLACE VIEW vw_efficiency_dashboard AS
+SELECT
+    d.year,
+    d.quarter,
+    d.month_name,
+    d.month_number,
+    r.region_name,
+    cc.department,
+    ROUND(SUM(f.revenue), 2)               AS revenue,
+    ROUND(SUM(f.actual_cost), 2)           AS actual_cost,
+    ROUND(SUM(f.revenue) / NULLIF(SUM(f.actual_cost), 0), 3) AS efficiency_ratio,
+    ROUND(SUM(f.gross_profit) / NULLIF(SUM(f.revenue), 0) * 100, 2) AS gross_margin_pct
+FROM fact_transactions f
+JOIN dim_date        d  ON f.date_key        = d.date_key
+JOIN dim_region      r  ON f.region_key      = r.region_key
+JOIN dim_cost_center cc ON f.cost_center_key = cc.cost_center_key
+GROUP BY d.year, d.quarter, d.month_number, d.month_name, r.region_name, cc.department;
